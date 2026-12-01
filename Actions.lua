@@ -93,11 +93,61 @@ local function MountListToDisplay(args)
     return LM.tMap(limits, LM.Mount.FilterToDisplay, true)
 end
 
+local function MountToInfo(m) return { val = m.spellID, text = m.name } end
+local function GroupToInfo(v) return { val = v, text = LM.UIFilter.GetGroupText(v) } end
+local function FlagToInfo(v) return { val = v, text = LM.UIFilter.GetFlagText(v) } end
+local function ModelToInfo(v) return { val = "model:"..v, text = LM.UIFilter.GetModelText(v) } end
+local function ExpansionToInfo(v) return { val = "expansion:"..v, text = LM.UIFilter.GetExpansionText(v) } end
+local function PriorityToInfo(v) return { val = "prio:"..v, text = LM.UIFilter.GetPriorityText(v) } end
+local function TypeToInfo(v) return { val = "mt:"..v, text = LM.UIFilter.GetTypeText(v) } end
+
+local function MountListMenu()
+    local menuList = { nosort = true }
+
+    local mountMenuList = { text=MOUNT, val="PICKER" }
+    table.insert(menuList, mountMenuList)
+
+    local groupMenuList = LM.tMap(LM.UIFilter.GetGroups(), GroupToInfo)
+    groupMenuList.text = L.LM_GROUP
+    table.insert(menuList, groupMenuList)
+
+    local flagMenuList = LM.tMap(LM.UIFilter.GetFlags(), FlagToInfo)
+    flagMenuList.text = TYPE
+    table.insert(menuList, flagMenuList)
+
+    local priorityMenuList = LM.tMap(LM.UIFilter.GetPriorities(), PriorityToInfo)
+    priorityMenuList.text = L.LM_PRIORITY
+    table.insert(menuList, priorityMenuList)
+
+--  local typeMenuList = LM.tMap(LM.UIFilter.GetTypes(), TypeToInfo)
+--  typeMenuList.text = TYPE
+--  table.insert(menuList, typeMenuList)
+
+--  local modelMenuList = LM.tMap(LM.UIFilter.GetModels(), ModelToInfo)
+--  modelMenuList.text = MODEL
+--  table.insert(menuList, modelMenuList)
+
+    if WOW_PROJECT_ID == 1 then
+        local expansionMenuList = LM.tMap(LM.UIFilter.GetExpansions(), ExpansionToInfo)
+        expansionMenuList.text = EXPANSION_FILTER_TEXT
+        table.insert(menuList, expansionMenuList)
+
+        table.insert(menuList, { val = "ZONEMATCH", text = L.LM_ZONEMATCH })
+    end
+
+    table.insert(menuList, { val = "FAVORITES", text = FAVORITES:upper() })
+    table.insert(menuList, { val = "ALL", text = ALL:upper() })
+    table.insert(menuList, { val = "NONE", text = NONE:upper() })
+
+    return menuList
+end
+
 ACTIONS['LimitSet'] = {
     name = L.LM_LIMIT_MOUNTS,
     description = L.LM_LIMITSET_DESCRIPTION,
     argType = 'expression',
     toDisplay = MountListToDisplay,
+    menu = MountListMenu,
     handler =
         function (args, context)
             ACTIONS.Limit.handler(args:Prepend('='), context)
@@ -109,6 +159,7 @@ ACTIONS['LimitInclude'] = {
     description = L.LM_LIMITINCLUDE_DESCRIPTION,
     argType = 'expression',
     toDisplay = MountListToDisplay,
+    menu = MountListMenu,
     handler =
         function (args, context)
             ACTIONS.Limit.handler(args:Prepend('+'), context)
@@ -120,6 +171,7 @@ ACTIONS['LimitExclude'] = {
     description = L.LM_LIMITEXCLUDE_DESCRIPTION,
     argType = 'expression',
     toDisplay = MountListToDisplay,
+    menu = MountListMenu,
     handler =
         function (args, context)
             ACTIONS.Limit.handler(args:Prepend('-'), context)
@@ -325,11 +377,11 @@ ACTIONS['Dismount'] = {
 
 -- Got a player target, try copying their mount
 ACTIONS['CopyTargetsMount'] = {
+    name = L.LM_COPY_TARGETS_MOUNT,
     argType = 'none',
     handler =
         function (args, context)
             local unit = context.rule.unit or "target"
---          if LM.Options:GetOption('copyTargetsMount') and UnitIsPlayer(unit) then
             if LM.Options:GetOption('copyTargetsMount') then
                 LM.Debug("  * trying to clone %s's mount", unit)
                 local m = LM.MountRegistry:GetMountFromUnitAura(unit)
@@ -362,15 +414,22 @@ local switchSpellInfo = C_Spell.GetSpellInfo(switchSpellID or 0)
 ACTIONS['SwitchFlightStyle'] = {
     name = switchSpellInfo and switchSpellInfo.name,
     argType = 'valueOrNone',
+    menu = {
+        { val = nil },
+        { val = "steady" },
+        { val = "skyriding" },
+        nosort = true,
+    },
     toDisplay =
         function (args)
             if #args == 0 then
-                return { switchSpellInfo.name }
+                return { "Toggle" }
+            elseif args[1] == 'steady' then
+                return { L.LM_STEADY_FLIGHT }
+            elseif args[1] == 'skyriding' then
+                return { L.SKYRIDING }
             else
-                -- XXX if there is a localization for Steady Flight it would
-                -- be better to return it instead of L.FLY
-                local typeName =  L[args[1]] or UNKNOWN
-                return { switchSpellInfo.name .. ': ' .. typeName }
+                return { UNKNOWN }
             end
         end,
     handler =
@@ -456,6 +515,7 @@ ACTIONS['Mount'] = {
     description = L.LM_MOUNT_DESCRIPTION,
     argType = 'expression',
     toDisplay = MountListToDisplay,
+    menu = MountListMenu,
     handler =
         function (args, context)
             local limits = CopyTable(context.limits)
@@ -539,8 +599,9 @@ ACTIONS['Mount'] = {
 ACTIONS['SmartMount'] = {
     name = L.LM_SMARTMOUNT_ACTION,
     description = L.LM_SMARTMOUNT_DESCRIPTION,
-    argType = 'expression',
-    toDisplay = MountListToDisplay,
+    argType = ACTIONS.Mount.argType,
+    toDisplay = ACTIONS.Mount.toDisplay,
+    menu = ACTIONS.Mount.menu,
     handler =
         function (args, context)
             context.rule.priority = true
@@ -552,8 +613,9 @@ ACTIONS['SmartMount'] = {
 ACTIONS['PriorityMount'] = {
     name = L.LM_PRIORITYMOUNT_ACTION,
     description = L.LM_PRIORITYMOUNT_DESCRIPTION,
-    argType = 'expression',
-    toDisplay = MountListToDisplay,
+    argType = ACTIONS.Mount.argType,
+    toDisplay = ACTIONS.Mount.toDisplay,
+    menu = ACTIONS.Mount.menu,
     handler =
         function (args, context)
             context.rule.priority = true
@@ -714,8 +776,8 @@ ACTIONS['Stop'] = {
 ACTIONS['ForceNewRandom'] = {
     -- Note these strings do not exist yet and need to be added before this
     -- could be added to rules, if that was even a good idea.
-    name = L.LM_FORCE_NEW_RANDOM_ACTION,
-    description = L.LM_FORCE_NEW_RANDOM_DESCRIPTION,
+    -- name = L.LM_FORCE_NEW_RANDOM_ACTION,
+    -- description = L.LM_FORCE_NEW_RANDOM_DESCRIPTION,
     argType = 'list',
     handler =
         function (args, context)
@@ -876,8 +938,8 @@ ACTIONS['PreUse'] = {
 }
 
 ACTIONS['Falling'] = {
-    name = L.LM_FALLING_ACTION,
-    description = L.LM_SPELL_DESCRIPTION,
+    -- name = L.LM_FALLING_ACTION,
+    -- description = L.LM_SPELL_DESCRIPTION,
     argType = 'none',
     handler =
         function (args, context)
@@ -961,4 +1023,73 @@ end
 function LM.Actions:GetDescription(action)
     local a = ACTIONS[action]
     if a then return a.description end
+end
+
+local function FillMenuTextsRecursive(action, t)
+    for _,item in ipairs(t) do
+        if not item.text then
+            local texts = action.toDisplay({ item.val })
+            item.text = texts and texts[1]
+        end
+        FillMenuTextsRecursive(action, item)
+    end
+    if not t.nosort then
+        table.sort(t, function (a,b) return (a.sortKey or a.text) < (b.sortKey or b.text) end)
+    end
+    return t
+end
+
+function LM.Actions:GetInputType(action)
+    local a = ACTIONS[action]
+    if not a or a.disabled then return end
+    if a.menu then
+        return 'menu'
+    elseif a.argType == 'none' then
+        return 'none'
+    elseif a.argType == 'list' or a.argType == 'valueOrNone' then
+        return 'text'
+    end
+end
+
+function LM.Actions:ArgsMenu(action)
+    local a = ACTIONS[action]
+    if not a or a.disabled then return end
+    if type(a.menu) == 'table' then
+        return FillMenuTextsRecursive(a, a.menu)
+    elseif type(a.menu) == 'function' then
+        return FillMenuTextsRecursive(a, a.menu())
+    end
+end
+
+function LM.Actions:GetAction(action)
+    local a = ACTIONS[action]
+    if a then return a end
+end
+
+function LM.Actions:GetActions()
+    return {
+        "SmartMount",
+        "PriorityMount",
+        "Mount",
+        "LimitSet",
+        "LimitInclude",
+        "LimitExclude",
+
+        "Spell",
+        "Use",
+        "PreCast",
+        "PreUse",
+
+        "CantMount",
+        "CopyTargetsMount",
+        "Dismount",
+        "Downshift",
+        "Falling",
+        -- "ForceNewRandom",
+        "LeaveVehicle",
+        "Macro",
+        "Script",
+        "Stop",
+        "SwitchFlightStyle",
+    }
 end

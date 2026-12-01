@@ -45,7 +45,7 @@ local function ArgsGenerate(dropdown, rootDescription, data)
             rootDescription:CreateButton(item.text, function () SetArgFromPickerFunction(parent) end)
         else
             local menuItem
-            if item.val then
+            if item.val or #item == 0 then
                 -- We are using Checkbox here to make it obvious in the UI that you
                 -- can also select the submenus, not just the leaf items. Calling
                 -- CloseMenu here is evil but returning MenuResponse.CloseAll doesn't
@@ -225,29 +225,11 @@ end
 
 LiteMountRuleEditActionMixin = {}
 
-local MountActionTypeMenu = {
-    "SmartMount",
-    "PriorityMount",
-    "Mount",
-    "LimitSet",
-    "LimitInclude",
-    "LimitExclude",
-}
-
-local TextActionTypeMenu = {
-    "Spell",
-    "Use",
-    "PreCast",
-    "PreUse",
-}
-
-local TypeMenu = LM.tJoin(MountActionTypeMenu, TextActionTypeMenu)
-
-local function ActionTypeButtonGenerate(dropdown, rootDescription)
+local function ActionTypeGenerate(dropdown, rootDescription)
     rootDescription:SetScrollMode(GetScrollExtent())
 
     local parent = dropdown:GetParent()
-    for _,item in ipairs(TypeMenu) do
+    for _,item in ipairs(LM.Actions:GetActions()) do
         local text = LM.Actions:ToDisplay(item)
         local ttTitle = item.text
         local ttText = LM.Actions:GetDescription(item)
@@ -280,57 +262,9 @@ local function ActionOnTextChanged(self)
     end
 end
 
-local function MountToInfo(m) return { val = m.spellID, text = m.name } end
-local function GroupToInfo(v) return { val = v, text = LM.UIFilter.GetGroupText(v) } end
-local function FlagToInfo(v) return { val = v, text = LM.UIFilter.GetFlagText(v) } end
-local function ModelToInfo(v) return { val = "model:"..v, text = LM.UIFilter.GetModelText(v) } end
-local function ExpansionToInfo(v) return { val = "expansion:"..v, text = LM.UIFilter.GetExpansionText(v) } end
-local function PriorityToInfo(v) return { val = "prio:"..v, text = LM.UIFilter.GetPriorityText(v) } end
-local function TypeToInfo(v) return { val = "mt:"..v, text = LM.UIFilter.GetTypeText(v) } end
-
-local function MountArgsMenu()
-    local menuList = { nosort = true }
-
-    local mountMenuList = { text=MOUNT, val="PICKER" }
-    table.insert(menuList, mountMenuList)
-
-    local groupMenuList = LM.tMap(LM.UIFilter.GetGroups(), GroupToInfo)
-    groupMenuList.text = L.LM_GROUP
-    table.insert(menuList, groupMenuList)
-
-    local flagMenuList = LM.tMap(LM.UIFilter.GetFlags(), FlagToInfo)
-    flagMenuList.text = TYPE
-    table.insert(menuList, flagMenuList)
-
-    local priorityMenuList = LM.tMap(LM.UIFilter.GetPriorities(), PriorityToInfo)
-    priorityMenuList.text = L.LM_PRIORITY
-    table.insert(menuList, priorityMenuList)
-
---  local typeMenuList = LM.tMap(LM.UIFilter.GetTypes(), TypeToInfo)
---  typeMenuList.text = TYPE
---  table.insert(menuList, typeMenuList)
-
---  local modelMenuList = LM.tMap(LM.UIFilter.GetModels(), ModelToInfo)
---  modelMenuList.text = MODEL
---  table.insert(menuList, modelMenuList)
-
-    if WOW_PROJECT_ID == 1 then
-        local expansionMenuList = LM.tMap(LM.UIFilter.GetExpansions(), ExpansionToInfo)
-        expansionMenuList.text = EXPANSION_FILTER_TEXT
-        table.insert(menuList, expansionMenuList)
-
-        table.insert(menuList, { val = "ZONEMATCH", text = L.LM_ZONEMATCH })
-    end
-
-    table.insert(menuList, { val = "FAVORITES", text = FAVORITES:upper() })
-    table.insert(menuList, { val = "ALL", text = ALL:upper() })
-    table.insert(menuList, { val = "NONE", text = NONE:upper() })
-
-    return menuList
-end
-
-local function ActionArgsGenerate(dropdown, rootDescription)
-    local values = MountArgsMenu()
+local function ActionArgGenerate(dropdown, rootDescription)
+    local argType = dropdown:GetParent().type
+    local values = LM.Actions:ArgsMenu(argType)
     if values then
         ArgsGenerate(dropdown, rootDescription, values)
     end
@@ -359,32 +293,32 @@ function LiteMountRuleEditActionMixin:RefreshDisplay()
         return
     end
 
-    local actionText, argText
-    if self.arg then
-        local args = LM.RuleArguments:Get(self.arg)
-        actionText, argText = LM.Actions:ToDisplay(self.type, args)
-    else
-        actionText = LM.Actions:ToDisplay(self.type)
-    end
+    local args = LM.RuleArguments:Get(self.arg)
+    local actionText, argText = LM.Actions:ToDisplay(self.type, args)
 
     self.TypeDropDown:SetText(actionText)
 
-    if tContains(TextActionTypeMenu, self.type) then
+    local inputType = LM.Actions:GetInputType(self.type)
+
+    if inputType == 'text' then
         self.ArgText:SetText(self.arg or '')
         self.ArgText:Show()
         self.ArgDropDown:Hide()
-    else
+    elseif inputType == 'menu' then
         self.ArgDropDown:SetText(argText or "")
         self.ArgDropDown:Show()
         self.ArgText:Hide()
+    else
+        self.ArgText:Hide()
+        self.ArgDropDown:Hide()
     end
 end
 
 function LiteMountRuleEditActionMixin:OnLoad()
-    self.TypeDropDown:SetupMenu(ActionTypeButtonGenerate)
+    self.TypeDropDown:SetupMenu(ActionTypeGenerate)
     self.TypeDropDown:SetScript('OnEnter', ActionTypeButtonOnEnter)
     self.TypeDropDown:SetScript('OnLeave', GameTooltip_Hide)
-    self.ArgDropDown:SetupMenu(ActionArgsGenerate)
+    self.ArgDropDown:SetupMenu(ActionArgGenerate)
     self.ArgText:SetScript('OnTextChanged', ActionOnTextChanged)
 end
 
@@ -410,8 +344,19 @@ function LiteMountRuleEditMixin:IsValidCondition(n)
     end
 end
 
+function LiteMountRuleEditMixin:IsValidAction()
+    local info = LM.Actions:GetAction(self.Action.type)
+    if not info then
+        return false
+    elseif not self.Action.arg and (info.argType ~= 'none' and info.argType ~= 'valueOrNone') then
+        return false
+    else
+        return true
+    end
+end
+
 function LiteMountRuleEditMixin:IsValidRule()
-    if not self.Action.arg then return false end
+    if not self:IsValidAction() then return false end
     for i = 1, #self.Conditions do
         if not self:IsValidCondition(i) then return false end
     end
@@ -442,7 +387,9 @@ function LiteMountRuleEditMixin:MakeRule()
     -- Note that there is no way for a mount to have a double quote in the
     -- name (neither here nor in the rule parsing).
 
-    if self.Action.arg:find('[,/]') then
+    if self.Action.arg == nil then
+        -- ok
+    elseif self.Action.arg:find('[,/]') then
         table.insert(ruleTexts, '"' .. self.Action.arg .. '"')
     else
         table.insert(ruleTexts, self.Action.arg)
