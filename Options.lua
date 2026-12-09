@@ -780,7 +780,7 @@ end
 
 function LM.Options:GetOption(name)
     for _, k in ipairs({ 'char', 'profile', 'global' }) do
-        if defaults[k][name] ~= nil or defaultsExtra[k][name] then
+        if defaults[k][name] ~= nil or defaultsExtra[k][name] ~= nil then
             return LM.db[k][name]
         end
     end
@@ -788,31 +788,42 @@ end
 
 function LM.Options:GetOptionDefault(name)
     for _, k in ipairs({ 'char', 'profile', 'global' }) do
-        local defaultVal = defaults[k][name] or defaultsExtra[k][name]
-        if defaultVal then
-            return defaultVal
+        if defaults[k][name] ~= nil then
+            return defaults[k][name]
+        elseif defaultsExtra[k][name] ~= nil then
+            return defaultsExtra[k][name]
+        end
+    end
+end
+
+function LM.Options:SetOptionInternal(name, val, expectedType)
+    local valType = type(val)
+    if valType ~= expectedType then
+        LM.PrintError("Bad option type : %s=%s (expected %s)", name, valType, expectedType)
+        return
+    end
+    for _, k in ipairs({ 'char', 'profile', 'global' }) do
+        if defaults[k][name] ~= nil or defaultsExtra[k][name] ~= nil then
+            LM.db[k][name] = val
+            return
         end
     end
 end
 
 function LM.Options:SetOption(name, val, dontFire)
-    for _, k in ipairs({ 'char', 'profile', 'global' }) do
-        local defaultVal = defaults[k][name] or defaultsExtra[k][name]
-        if defaultVal then
-            if val == nil then val = defaultVal end
-            local valType, expectedType = type(val), type(defaultVal)
-            if valType ~= expectedType then
-                LM.PrintError("Bad option type : %s=%s (expected %s)", name, valType, expectedType)
-            else
-                LM.db[k][name] = val
-                if not dontFire then
-                    LM.db.callbacks:Fire("OnOptionsModified")
-                end
-            end
-            return
+    local defaultVal = self:GetOptionDefault(name)
+    if defaultVal ~= nil then
+        if val == nil then
+            val = defaultVal
         end
+        local expectedType = type(defaultVal)
+        self:SetOptionInternal(name, val, expectedType)
+        if not dontFire then
+            LM.db.callbacks:Fire("OnOptionsModified")
+        end
+    else
+        LM.PrintError("Bad option: %s", name)
     end
-    LM.PrintError("Bad option: %s", name)
 end
 
 function LM.Options:GetClassOption(class, name)

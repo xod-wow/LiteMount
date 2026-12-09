@@ -1079,7 +1079,7 @@ function LM.Actions:GetActions()
         "Use",
         "PreCast",
         "PreUse",
---[[
+--@debug@
         "CantMount",
         "CopyTargetsMount",
         "Dismount",
@@ -1091,6 +1091,6 @@ function LM.Actions:GetActions()
         "Script",
         "Stop",
         "SwitchFlightStyle",
-]]
+--@end-debug@
     }
 end
